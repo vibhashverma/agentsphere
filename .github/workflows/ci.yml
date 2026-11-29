@@ -57,4 +57,4 @@ jobs:
     runs-on: ubuntu-latest
     environment: production   # requires manual reviewer approval configured in GitHub settings
     steps:
-      - run: echo "Deployment not implemented: no hosting target configured"
+      - run: 'echo Deployment not implemented - no hosting target configured'
