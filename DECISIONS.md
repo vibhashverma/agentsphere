@@ -14,5 +14,4 @@
 | Next.js proxies `/api/v1` | No CORS, API origin hidden | Extra hop |
 | Tokens in localStorage | Simple for the assessment | XSS-exposed; httpOnly cookies recommended for production |
 | Python gateway returns final text only | Real providers' tool-calling not implemented | Real-provider path cannot drive tools yet |
-
 | CI audit covers production deps only | Pinned vitest 3 (vitest 5 failed to start here) has tinypool/mocker advisories; test-runner only, never shipped | Dev machines/CI run a vulnerable test runner; revisit when vitest 5 works |
