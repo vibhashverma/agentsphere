@@ -1,0 +1,6 @@
+ ✓ test/platform.test.ts (29 tests) 4593ms
+   ✓ RBAC > enforces the role matrix server-side  717ms
+   ✓ tenant isolation > retrieval never returns another tenant's knowledge  513ms
+   ✓ human approval > pauses on approval-required tools, resumes once on approve, blocks double decisions  318ms
+ Test Files  1 passed (1)
+      Tests  29 passed (29)

@@ -1,0 +1,7 @@
+node_modules
+.pgdata
+.env
+*.log
+.next
+__pycache__
+.venv
