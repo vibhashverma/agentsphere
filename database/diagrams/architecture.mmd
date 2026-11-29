@@ -1,0 +1,12 @@
+flowchart LR
+  B[Browser] --> W[Next.js UI :3100]
+  W -->|/api/v1 proxy| A[Express API :4000]
+  A --> P[(PostgreSQL)]
+  A --> O[Orchestrator + Guardrails]
+  O --> G[FastAPI ai-gateway :8001]
+  G --> M[Mock provider]
+  G --> R[Anthropic adapter - unverified]
+  A --> D[FastAPI document-service :8002]
+  J[Worker - Postgres job queue] --> P
+  J --> D
+  A -. enqueue .-> J

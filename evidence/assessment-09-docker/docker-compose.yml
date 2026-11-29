@@ -1,0 +1,49 @@
+# NOT YET RUN: Docker is not installed on the development machine. Treat as unverified.
+# Secrets come from the environment (.env), never from this file.
+services:
+  postgres:
+    image: postgres:17
+    environment: { POSTGRES_USER: agent, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set in .env}", POSTGRES_DB: agentsphere }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U agent -d agentsphere"], interval: 5s, retries: 10 }
+    deploy: { resources: { limits: { memory: 512m } } }
+  redis:
+    image: redis:7
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 10 }
+    deploy: { resources: { limits: { memory: 128m } } }
+  ai-gateway:
+    build: { context: ./apps/ai-gateway, dockerfile: ../../docker/Dockerfile.python }
+    environment: { ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}" }
+    healthcheck: { test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"], interval: 10s }
+    deploy: { resources: { limits: { memory: 256m } } }
+  document-service:
+    build: { context: ./apps/document-service, dockerfile: ../../docker/Dockerfile.python }
+    healthcheck: { test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"], interval: 10s }
+    deploy: { resources: { limits: { memory: 256m } } }
+  api:
+    build: { context: ., dockerfile: docker/Dockerfile.api }
+    environment:
+      DATABASE_URL: "postgres://agent:${POSTGRES_PASSWORD}@postgres:5432/agentsphere"
+      JWT_SECRET: "${JWT_SECRET:?set in .env}"
+      SECRET_ENC_KEY: "${SECRET_ENC_KEY:?set in .env}"
+      DOCSERVICE_URL: http://document-service:8000
+    depends_on: { postgres: { condition: service_healthy } }
+    ports: ["4000:4000"]
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:4000/ready').then(r=>process.exit(r.ok?0:1))"], interval: 10s }
+    deploy: { resources: { limits: { memory: 512m } } }
+  worker:
+    build: { context: ., dockerfile: docker/Dockerfile.api }
+    command: ["npx", "tsx", "src/worker.ts"]
+    environment:
+      DATABASE_URL: "postgres://agent:${POSTGRES_PASSWORD}@postgres:5432/agentsphere"
+      SECRET_ENC_KEY: "${SECRET_ENC_KEY}"
+      DOCSERVICE_URL: http://document-service:8000
+    depends_on: { postgres: { condition: service_healthy } }
+    deploy: { resources: { limits: { memory: 384m } } }
+  web:
+    build: { context: ./apps/web, dockerfile: ../../docker/Dockerfile.web }
+    environment: { API_URL: http://api:4000 }
+    depends_on: [api]
+    ports: ["3100:3000"]
+    deploy: { resources: { limits: { memory: 512m } } }
+volumes: { pgdata: {} }

@@ -11,4 +11,4 @@
 - [x] 13 OpenAPI + Postman (hand-maintained, not auto-verified against routes)
 - [ ] 14 deployment (HTTPS, backups, monitoring): not started
 - [~] 15 incidents: simulated in tests, RCA doc written
-- [ ] Redis/BullMQ, visual workflow canvas, admin UI, ER diagram image, demo video (no ffmpeg), explanation PDF
+- [ ] Redis/BullMQ, visual workflow canvas, UI streaming, member management

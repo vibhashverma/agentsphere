@@ -1,0 +1,23 @@
+erDiagram
+  TENANTS ||--o{ MEMBERSHIPS : has
+  USERS ||--o{ MEMBERSHIPS : joins
+  TENANTS ||--o{ AGENTS : owns
+  AGENTS ||--o{ PROMPT_VERSIONS : versions
+  AGENTS }o--o{ TOOLS : "agent_tools (allowlist)"
+  AGENTS }o--o{ KNOWLEDGE_SOURCES : "agent_knowledge"
+  TENANTS ||--o{ TOOLS : registers
+  KNOWLEDGE_SOURCES ||--o{ DOCUMENTS : contains
+  DOCUMENTS ||--o{ CHUNKS : "chunked into"
+  AGENTS ||--o{ EXECUTIONS : runs
+  EXECUTIONS ||--o{ EXECUTION_STEPS : traces
+  EXECUTIONS ||--o{ TOOL_EXECUTIONS : "idempotent calls"
+  EXECUTIONS ||--o{ APPROVAL_REQUESTS : pauses
+  TENANTS ||--o{ USAGE_RECORDS : meters
+  TENANTS ||--|| SUBSCRIPTIONS : plan
+  TENANTS ||--o{ API_KEYS : issues
+  TENANTS ||--o{ SECRETS : "encrypted"
+  TENANTS ||--o{ AUDIT_LOGS : "append-only"
+  TENANTS ||--o{ WORKFLOWS : owns
+  WORKFLOWS ||--o{ WORKFLOW_VERSIONS : versions
+  WORKFLOWS ||--o{ WORKFLOW_RUNS : runs
+  TENANTS ||--o{ JOBS : queues

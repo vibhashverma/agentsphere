@@ -1,2 +1,2 @@
- ✓ tests/ui.test.tsx (7 tests) 165ms
+ ✓ tests/ui.test.tsx (7 tests) 244ms
       Tests  7 passed (7)

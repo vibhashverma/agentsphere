@@ -3,10 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Field from "@/components/Field";
+import { Admin, Workflows } from "@/components/WorkflowsAdmin";
 import { api, ApiError, session } from "@/lib/api";
 import { agentFormSchema, fieldErrors } from "@/lib/schemas";
 
-const TABS = ["Overview", "Agents", "Knowledge", "Tools", "Run", "Executions", "Approvals", "Audit"] as const;
+const TABS = ["Overview", "Agents", "Workflows", "Knowledge", "Tools", "Run", "Executions", "Approvals", "Audit", "Admin"] as const;
 type Tab = (typeof TABS)[number];
 const errMsg = (e: unknown) => (e instanceof ApiError ? `${e.message}${e.requestId ? ` (ref ${e.requestId.slice(0, 8)})` : ""}` : "Unexpected error");
 
@@ -54,15 +55,18 @@ export default function Workspace() {
           <button className="rounded bg-indigo-600 px-3 py-2 text-white">Create</button>
         </form>
       )}
+      {me.data?.user?.is_platform_admin && !tenantId && <div className="mb-4"><h2 className="mb-2 font-semibold">Platform administration</h2><Admin /></div>}
       {tenantId && (
         <>
           <nav aria-label="Sections" className="mb-4 flex flex-wrap gap-1 border-b">
-            {TABS.map((t) => <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => setTab(t)} className={`px-3 py-2 ${tab === t ? "border-b-2 border-indigo-600 font-semibold" : "text-slate-600"}`}>{t}</button>)}
+            {TABS.filter((t) => t !== "Admin" || me.data?.user?.is_platform_admin).map((t) => <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => setTab(t)} className={`px-3 py-2 ${tab === t ? "border-b-2 border-indigo-600 font-semibold" : "text-slate-600"}`}>{t}</button>)}
           </nav>
           <main id="main">
             <p className="mb-3 text-xs text-slate-500">Your role: {role}. Permissions are enforced by the API; hidden controls are a convenience only.</p>
             {tab === "Overview" && <Overview t={tenantId} />}
             {tab === "Agents" && <Agents t={tenantId} />}
+            {tab === "Workflows" && <Workflows t={tenantId} />}
+            {tab === "Admin" && <Admin />}
             {tab === "Knowledge" && <Knowledge t={tenantId} />}
             {tab === "Tools" && <Tools t={tenantId} />}
             {tab === "Run" && <Run t={tenantId} />}

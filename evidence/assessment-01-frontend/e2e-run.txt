@@ -1,0 +1,7 @@
+  ok 1 e2e\journey.spec.ts:14:1 › invalid login shows a safe error (1.9s)
+  ok 2 e2e\journey.spec.ts:25:1 › builder journey: create agent, run, approval, trace (3.3s)
+  ok 3 e2e\journey.spec.ts:61:1 › auditor is blocked server-side from creating agents (1.0s)
+  ok 4 e2e\journey.spec.ts:71:1 › knowledge upload ingests and retrieves (1.7s)
+  ok 5 e2e\journey.spec.ts:84:1 › workflow builder: build, run, approve (2.4s)
+  ok 6 e2e\journey.spec.ts:107:1 › platform admin sees the admin console (875ms)
+  6 passed (13.6s)

@@ -13,6 +13,7 @@ import { getExecution, runLoop, startExecution } from './orchestrator.js';
 import { can, type Perm, type Role } from './rbac.js';
 import { chunkText, hashEmbedder } from './retrieval.js';
 import { logger } from './logger.js';
+import { advance, resumeAfterGate, stepsSchema } from './workflows.js';
 
 interface Ctx { userId: string | null; tenantId: string; role: Role | 'apikey'; perms: Perm[]; isAdmin: boolean }
 declare module 'express-serve-static-core' { interface Request { reqId: string; userId?: string; isAdmin?: boolean; ctx?: Ctx; apiKey?: { tenantId: string; scopes: string[] } } }
@@ -111,6 +112,8 @@ export function createApp(opts: { client?: ModelClient } = {}) {
   const T = express.Router({ mergeParams: true }); v1.use('/tenants/:tenantId', T);
   T.use(wrap(async (req: Request, _res: Response, next: NextFunction) => {
     const tenantId = uuid.safeParse(String(req.params.tenantId)); if (!tenantId.success) throw notFound('tenant');
+    const tn = (await pool.query('SELECT status FROM tenants WHERE id=$1', [tenantId.data])).rows[0]; if (!tn) throw notFound('tenant');
+    if (tn.status === 'suspended') throw forbidden('organization suspended');
     const h = req.headers.authorization ?? '';
     if (h.startsWith('Bearer ask_')) {
       const k = (await pool.query('SELECT tenant_id, scopes, name FROM api_keys WHERE key_hash=$1 AND revoked_at IS NULL', [sha256(h.slice(7))])).rows[0];
@@ -270,11 +273,34 @@ export function createApp(opts: { client?: ModelClient } = {}) {
     const ap = await tx(async (c) => {
       const a = (await c.query(`UPDATE approval_requests SET status=$3, decided_by=$4, decided_at=now() WHERE id=$1 AND tenant_id=$2 AND status='pending' RETURNING *`, [String(req.params.id), tid(req), b.approve ? 'approved' : 'rejected', req.ctx!.userId])).rows[0];
       if (!a) throw new HttpError(409, 'not_pending', 'approval not found or already decided'); // atomic: double-decide impossible
-      await c.query(b.approve ? `UPDATE executions SET status='running' WHERE id=$1 AND status='awaiting_approval'` : `UPDATE executions SET status='cancelled', error='approval_rejected', finished_at=now() WHERE id=$1`, [a.execution_id]);
+      const gate = a.tool_name === 'workflow_gate';
+      await c.query(gate ? `UPDATE executions SET status=$2, finished_at=now() WHERE id=$1` : b.approve ? `UPDATE executions SET status='running' WHERE id=$1 AND status='awaiting_approval' AND $2::text IS NOT NULL` : `UPDATE executions SET status='cancelled', error='approval_rejected', finished_at=now() WHERE id=$1 AND $2::text IS NOT NULL`, gate ? [a.execution_id, b.approve ? 'succeeded' : 'cancelled'] : [a.execution_id, 'x']);
       await audit(c, req, tid(req), b.approve ? 'approve' : 'reject', 'approval', a.id, { tool: a.tool_name }); return a;
     });
+    if (ap.tool_name === 'workflow_gate') { await resumeAfterGate(pool, tid(req), ap.execution_id, b.approve, client, req.ctx!.userId); return res.json(await getExecution(pool, tid(req), ap.execution_id)); }
     res.json(b.approve ? await runLoop(pool, tid(req), ap.execution_id, client) : await getExecution(pool, tid(req), ap.execution_id));
   }));
+
+  // workflows
+  T.post('/workflows', need('agent:write'), wrap(async (req, res) => {
+    const b = z.object({ name: z.string().min(1).max(120), steps: stepsSchema }).parse(req.body);
+    const ids = b.steps.flatMap((s) => (s.type === 'agent' ? [s.agentId] : []));
+    if (ids.length && (await pool.query('SELECT count(*)::int n FROM agents WHERE tenant_id=$1 AND id=ANY($2)', [tid(req), ids])).rows[0].n !== new Set(ids).size) throw bad('step references an unknown agent');
+    const w = await tx(async (c) => {
+      const w = (await c.query('INSERT INTO workflows (tenant_id,name,active_version) VALUES ($1,$2,1) RETURNING *', [tid(req), b.name])).rows[0];
+      await c.query('INSERT INTO workflow_versions (tenant_id,workflow_id,version,steps) VALUES ($1,$2,1,$3)', [tid(req), w.id, JSON.stringify(b.steps)]); await audit(c, req, tid(req), 'create', 'workflow', w.id); return w;
+    });
+    res.status(201).json(w);
+  }));
+  T.get('/workflows', need('agent:read'), wrap(async (req, res) => res.json({ data: (await pool.query('SELECT w.id,w.name,w.active_version,v.steps FROM workflows w JOIN workflow_versions v ON v.workflow_id=w.id AND v.version=w.active_version WHERE w.tenant_id=$1 ORDER BY w.created_at DESC', [tid(req)])).rows })));
+  T.post('/workflows/:id/runs', need('execution:run'), wrap(async (req, res) => {
+    const b = z.object({ input: z.string().min(1).max(8000) }).parse(req.body);
+    const w = (await pool.query('SELECT id, active_version FROM workflows WHERE id=$1 AND tenant_id=$2', [String(req.params.id), tid(req)])).rows[0]; if (!w) throw notFound('workflow');
+    const run = (await pool.query('INSERT INTO workflow_runs (tenant_id,workflow_id,version,input) VALUES ($1,$2,$3,$4) RETURNING id', [tid(req), w.id, w.active_version, b.input])).rows[0];
+    await audit(pool, req, tid(req), 'run', 'workflow', w.id); res.status(201).json(await advance(pool, tid(req), run.id, client, req.ctx!.userId));
+  }));
+  T.get('/workflow-runs', need('execution:read'), wrap(async (req, res) => res.json({ data: (await pool.query('SELECT id,workflow_id,status,current_step,state,error,created_at FROM workflow_runs WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 50', [tid(req)])).rows })));
+  T.get('/workflow-runs/:id', need('execution:read'), wrap(async (req, res) => { if (!uuid.safeParse(req.params.id).success) throw notFound('run'); const r = (await pool.query('SELECT * FROM workflow_runs WHERE id=$1 AND tenant_id=$2', [String(req.params.id), tid(req)])).rows[0]; if (!r) throw notFound('run'); res.json(r); }));
 
   // usage, billing simulation, audit, api keys
   T.get('/usage', need('usage:read'), wrap(async (req, res) => {
@@ -304,6 +330,13 @@ export function createApp(opts: { client?: ModelClient } = {}) {
 
   // platform admin
   v1.get('/admin/tenants', wrap(async (req, res) => { await authUser(req); if (!req.isAdmin) throw forbidden('platform admin only'); res.json({ data: (await pool.query('SELECT t.id,t.name,t.status,t.created_at,(SELECT count(*)::int FROM executions e WHERE e.tenant_id=t.id) executions FROM tenants t ORDER BY created_at DESC LIMIT 200')).rows }); }));
+
+  v1.get('/admin/overview', wrap(async (req, res) => { await authUser(req); if (!req.isAdmin) throw forbidden('platform admin only');
+    const q = async (sql: string) => (await pool.query(sql)).rows[0];
+    res.json({ tenants: (await q('SELECT count(*)::int n FROM tenants')).n, users: (await q('SELECT count(*)::int n FROM users')).n, executions: (await q('SELECT count(*)::int n FROM executions')).n, failedJobs: (await q(`SELECT count(*)::int n FROM jobs WHERE status='failed'`)).n, usage: await q(`SELECT COALESCE(SUM(tokens_in+tokens_out),0)::bigint tokens, COALESCE(SUM(cost_usd),0)::float cost FROM usage_records`), audit: (await pool.query('SELECT id,tenant_id,action,resource,created_at FROM audit_logs ORDER BY id DESC LIMIT 20')).rows }); }));
+  v1.post('/admin/tenants/:id/status', wrap(async (req, res) => { await authUser(req); if (!req.isAdmin) throw forbidden('platform admin only');
+    const b = z.object({ status: z.enum(['active', 'suspended']) }).parse(req.body);
+    const r = await pool.query('UPDATE tenants SET status=$2 WHERE id=$1 RETURNING id', [String(req.params.id), b.status]); if (!r.rows[0]) throw notFound('tenant'); await audit(pool, req, String(req.params.id), 'set_status', 'tenant', String(req.params.id), b); res.json({ ok: true }); }));
 
   app.use((_req, _res, next) => next(notFound('route')));
   app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {

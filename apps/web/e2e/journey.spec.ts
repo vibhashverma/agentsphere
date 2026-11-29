@@ -80,3 +80,32 @@ test("knowledge upload ingests and retrieves", async ({ page }) => {
   await expect(page.getByText(/Refunds are processed/).first()).toBeVisible();
   await page.screenshot({ path: `${shots}/knowledge-ingestion.png` });
 });
+
+test("workflow builder: build, run, approve", async ({ page }) => {
+  await login(page, "owner@acme.test");
+  await page.getByRole("button", { name: "Workflows" }).click();
+  const wf = `Report flow ${Date.now()}`;
+  await page.getByLabel("Workflow name").fill(wf);
+  await page.getByRole("button", { name: "+ agent" }).click();
+  await page.getByLabel("Step 1 agent").selectOption({ index: 1 });
+  await page.getByLabel("Step 1 prompt").fill("Summarise {{input}}");
+  await page.getByRole("button", { name: "+ approval" }).click();
+  await page.getByLabel("Step 2 message").fill("Publish summary?");
+  await page.getByRole("button", { name: "Save & publish" }).click();
+  const card = page.getByTestId("wf").filter({ hasText: wf });
+  await expect(card).toBeVisible();
+  await page.getByLabel("Workflow run input").fill("Q3 numbers");
+  await card.getByRole("button", { name: "Run" }).click();
+  await expect(page.getByText(/awaiting_approval — step 1/).first()).toBeVisible();
+  await page.screenshot({ path: `${shots}/workflow-builder.png` });
+  await page.getByRole("button", { name: "Approvals" }).click();
+  await page.getByRole("button", { name: "Approve" }).first().click();
+  await page.getByRole("button", { name: "Workflows" }).click();
+  await expect(page.getByText(/succeeded — step 2/).first()).toBeVisible();
+});
+
+test("platform admin sees the admin console", async ({ page }) => {
+  await login(page, "admin@platform.test");
+  await expect(page.getByText("Platform usage")).toBeVisible();
+  await page.screenshot({ path: `${shots}/admin-console.png` });
+});

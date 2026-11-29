@@ -248,3 +248,42 @@ describe('prompt versions, API keys, secrets, audit', () => {
   });
   it('non-admins cannot use admin endpoints', async () => { await api().get('/api/v1/admin/tenants').set(A.h).expect(403); });
 });
+
+describe('workflows & admin', () => {
+  it('runs multi-step workflows, pauses at an approval gate and resumes', async () => {
+    const aid = await agentWith(A.h, ta);
+    const w = (await api().post(`/api/v1/tenants/${ta}/workflows`).set(A.h).send({ name: 'wf', steps: [
+      { type: 'agent', agentId: aid, prompt: 'Summarise: {{input}}' }, { type: 'condition', contains: 'Mock answer' }, { type: 'approval', message: 'ok to continue?' },
+      { type: 'agent', agentId: aid, prompt: 'Final: {{prev}}' }] }).expect(201)).body;
+    const r = (await api().post(`/api/v1/tenants/${ta}/workflows/${w.id}/runs`).set(A.h).send({ input: 'quarterly report' }).expect(201)).body;
+    expect(r.status).toBe('awaiting_approval'); expect(r.current_step).toBe(2);
+    const ap = (await api().get(`/api/v1/tenants/${ta}/approvals`).set(A.h)).body.data.find((a: any) => a.tool_name === 'workflow_gate' && a.status === 'pending');
+    await api().post(`/api/v1/tenants/${ta}/approvals/${ap.id}/decision`).set(A.h).send({ approve: true }).expect(200);
+    const done = (await api().get(`/api/v1/tenants/${ta}/workflow-runs/${r.id}`).set(A.h)).body;
+    expect(done.status).toBe('succeeded'); expect(done.state.outputs.at(-1)).toContain('Final:');
+  });
+  it('condition step stops the run; rejected gate cancels; foreign agent rejected', async () => {
+    const aid = await agentWith(A.h, ta);
+    const w = (await api().post(`/api/v1/tenants/${ta}/workflows`).set(A.h).send({ name: 'wf2', steps: [{ type: 'agent', agentId: aid, prompt: '{{input}}' }, { type: 'condition', contains: 'NEVER-PRESENT' }, { type: 'agent', agentId: aid, prompt: 'x' }] }).expect(201)).body;
+    const r = (await api().post(`/api/v1/tenants/${ta}/workflows/${w.id}/runs`).set(A.h).send({ input: 'hi' }).expect(201)).body;
+    expect(r.status).toBe('succeeded'); expect(r.error).toMatch(/condition/); expect(r.state.outputs).toHaveLength(1);
+    const g = (await api().post(`/api/v1/tenants/${ta}/workflows`).set(A.h).send({ name: 'g', steps: [{ type: 'approval' }] }).expect(201)).body;
+    const gr = (await api().post(`/api/v1/tenants/${ta}/workflows/${g.id}/runs`).set(A.h).send({ input: 'x' }).expect(201)).body;
+    const ap = (await api().get(`/api/v1/tenants/${ta}/approvals`).set(A.h)).body.data.find((a: any) => a.arguments.workflow_run === gr.id);
+    await api().post(`/api/v1/tenants/${ta}/approvals/${ap.id}/decision`).set(A.h).send({ approve: false }).expect(200);
+    expect((await api().get(`/api/v1/tenants/${ta}/workflow-runs/${gr.id}`).set(A.h)).body.status).toBe('cancelled');
+    const foreign = await agentWith(B.h, tb);
+    await api().post(`/api/v1/tenants/${ta}/workflows`).set(A.h).send({ name: 'x', steps: [{ type: 'agent', agentId: foreign, prompt: 'p' }] }).expect(400);
+    await api().post(`/api/v1/tenants/${ta}/workflows`).set(A.h).send({ name: 'x', steps: [] }).expect(400);
+  });
+  it('platform admin can suspend a tenant; suspended tenants are locked out', async () => {
+    const admin = await user('admin'); await pool.query('UPDATE users SET is_platform_admin=true WHERE email=$1', [admin.email]);
+    const t = await tenant(B, 'suspendme');
+    expect((await api().get('/api/v1/admin/overview').set(admin.h).expect(200)).body.tenants).toBeGreaterThan(1);
+    await api().get('/api/v1/admin/overview').set(B.h).expect(403);
+    await api().post(`/api/v1/admin/tenants/${t}/status`).set(admin.h).send({ status: 'suspended' }).expect(200);
+    await api().get(`/api/v1/tenants/${t}/agents`).set(B.h).expect(403);
+    await api().post(`/api/v1/admin/tenants/${t}/status`).set(admin.h).send({ status: 'active' }).expect(200);
+    await api().get(`/api/v1/tenants/${t}/agents`).set(B.h).expect(200);
+  });
+});

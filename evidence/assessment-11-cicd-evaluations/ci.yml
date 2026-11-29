@@ -1,0 +1,60 @@
+# Written but NOT yet executed on GitHub (repo has no remote yet).
+name: ci
+on:
+  pull_request:
+  push: { branches: [main] }
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/api } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/api/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit --audit-level=high
+  web:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+  python:
+    runs-on: ubuntu-latest
+    strategy: { matrix: { svc: [ai-gateway, document-service] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install fastapi uvicorn pydantic pytest httpx pypdf python-docx python-multipart pip-audit
+      - run: python -m pytest -q
+        working-directory: apps/${{ matrix.svc }}
+  prompt-regression:
+    # Behaviour-change gate: the guardrail/orchestrator suite doubles as the prompt/tool regression dataset.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cd apps/api && npm ci && npx vitest run -t "agent execution"
+  docker-build:
+    needs: [api, web, python]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f docker/Dockerfile.api -t agentsphere-api .
+      - run: docker build -f docker/Dockerfile.python -t agentsphere-gw apps/ai-gateway
+  deploy:
+    needs: [docker-build]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production   # requires manual reviewer approval configured in GitHub settings
+    steps:
+      - run: echo "Deployment not implemented: no hosting target configured"
