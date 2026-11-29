@@ -1,0 +1,2 @@
+...........BENCH chunk 600KB -> 857 chunks in 1.5 ms
+12 passed, 1 warning in 1.78s

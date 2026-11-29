@@ -216,13 +216,13 @@ export function createApp(opts: { client?: ModelClient } = {}) {
   }));
   T.get('/knowledge-sources', need('agent:read'), wrap(async (req, res) => res.json({ data: (await pool.query('SELECT ks.*, (SELECT count(*)::int FROM documents d WHERE d.source_id=ks.id) AS documents FROM knowledge_sources ks WHERE tenant_id=$1 ORDER BY created_at DESC', [tid(req)])).rows })));
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.maxUploadBytes, files: 1 } });
-  const ALLOWED: Record<string, string> = { '.txt': 'text/plain', '.md': 'text/markdown' }; // PDF/DOCX are handled by the Python document-service (see docs)
+  const ALLOWED: Record<string, string> = { '.txt': 'text/plain', '.md': 'text/markdown', ...(config.docServiceUrl ? { '.pdf': 'application/pdf', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' } : {}) }; // PDF/DOCX only when the Python document-service is configured
   T.post('/knowledge-sources/:sid/documents', need('knowledge:write'), upload.single('file'), wrap(async (req, res) => {
     const src = (await pool.query('SELECT id FROM knowledge_sources WHERE id=$1 AND tenant_id=$2', [String(req.params.sid), tid(req)])).rows[0]; if (!src) throw notFound('knowledge source');
     if (!req.file) throw bad('file required');
     const name = req.file.originalname.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120); const ext = name.slice(name.lastIndexOf('.')).toLowerCase();
     if (!ALLOWED[ext]) throw new HttpError(415, 'unsupported_type', `unsupported file type; allowed: ${Object.keys(ALLOWED).join(', ')}`);
-    if (req.file.buffer.includes(0)) throw bad('binary content not allowed in text documents');
+    if (ext.match(/^\.(txt|md)$/) && req.file.buffer.includes(0)) throw bad('binary content not allowed in text documents');
     const hash = sha256(req.file.buffer);
     try {
       const d = (await pool.query(`INSERT INTO documents (tenant_id,source_id,filename,mime,size_bytes,content_sha256,raw) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id,filename,status`, [tid(req), src.id, name, ALLOWED[ext], req.file.size, hash, req.file.buffer])).rows[0];

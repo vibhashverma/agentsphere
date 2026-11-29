@@ -1,5 +1,6 @@
 import { pool } from './db.js';
 import { chunkText, hashEmbedder } from './retrieval.js';
+import { config } from './config.js';
 import { logger } from './logger.js';
 
 // Postgres-backed job queue (FOR UPDATE SKIP LOCKED). Redis/BullMQ is the documented production option (see DECISIONS.md).
@@ -26,12 +27,18 @@ export async function processOne(): Promise<boolean> {
 export async function ingest(tenantId: string, documentId: string) {
   const d = (await pool.query('SELECT * FROM documents WHERE id=$1 AND tenant_id=$2', [documentId, tenantId])).rows[0]; if (!d) throw new Error('document missing');
   await pool.query(`UPDATE documents SET status='processing' WHERE id=$1`, [documentId]);
-  const text = (d.raw as Buffer).toString('utf8'); const chunks = chunkText(text);
+  let chunks: string[]; let vectors: number[][] | null = null;
+  if (/pdf|wordprocessingml/.test(d.mime)) { // binary formats go through the Python document-service
+    const fd = new FormData(); fd.append('file', new Blob([d.raw]), d.filename);
+    const r = await fetch(`${config.docServiceUrl}/v1/process`, { method: 'POST', body: fd, signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new Error(`document-service ${r.status}`);
+    const out = await r.json() as { chunks: { content: string; embedding: number[] }[] }; chunks = out.chunks.map((c) => c.content); vectors = out.chunks.map((c) => c.embedding);
+  } else chunks = chunkText((d.raw as Buffer).toString('utf8'));
   if (!chunks.length) throw new Error('document has no extractable text');
   const c = await pool.connect();
   try {
     await c.query('BEGIN'); await c.query('DELETE FROM chunks WHERE document_id=$1', [documentId]);
-    for (let i = 0; i < chunks.length; i++) await c.query('INSERT INTO chunks (tenant_id,source_id,document_id,ordinal,content,embedding,metadata) VALUES ($1,$2,$3,$4,$5,$6,$7)', [tenantId, d.source_id, documentId, i, chunks[i], hashEmbedder.embed(chunks[i]), JSON.stringify({ filename: d.filename, mime: d.mime })]);
+    for (let i = 0; i < chunks.length; i++) await c.query('INSERT INTO chunks (tenant_id,source_id,document_id,ordinal,content,embedding,metadata) VALUES ($1,$2,$3,$4,$5,$6,$7)', [tenantId, d.source_id, documentId, i, chunks[i], vectors?.[i] ?? hashEmbedder.embed(chunks[i]), JSON.stringify({ filename: d.filename, mime: d.mime })]);
     await c.query(`UPDATE documents SET status='ready', error=NULL WHERE id=$1`, [documentId]); await c.query('COMMIT');
   } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
 }
