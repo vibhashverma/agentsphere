@@ -1,0 +1,11 @@
+# Unverified (Docker unavailable on dev machine). Runs migrations at start, then the API.
+FROM node:22-slim
+WORKDIR /app
+COPY apps/api/package*.json apps/api/
+RUN cd apps/api && npm ci
+COPY apps/api apps/api
+COPY database database
+WORKDIR /app/apps/api
+USER node
+EXPOSE 4000
+CMD ["sh", "-c", "npx tsx src/migrate.ts && npx tsx src/server.ts"]

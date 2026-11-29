@@ -1,0 +1,14 @@
+# TODO (honest status)
+- [x] 01 frontend (structured builder, no visual canvas; no workflow-node builder yet) - E2E + screenshots
+- [x] 02 backend APIs / 03 schema (ER diagram image still to do) / 04 security (tests)
+- [x] 05 document pipeline (pytest + benchmark) / 06 gateway (pytest; real provider unverified)
+- [~] 07 orchestration: bounded loop, approvals, idempotent tools done; no multi-step *workflow* definitions
+- [~] 08 integrations: real provider adapter unverified (no key); vector search is in-Postgres
+- [ ] 09 Docker: files written, NOT run (Docker not installed)
+- [~] 10 governance: prompt versions/rollback implemented; branch protection/PR docs not written; tool schema versions are a column only
+- [~] 11 CI: workflow written, not executed (no GitHub remote); no security scanner beyond npm audit
+- [~] 12 safety tests in API suite; no separate dataset-driven eval
+- [x] 13 OpenAPI + Postman (hand-maintained, not auto-verified against routes)
+- [ ] 14 deployment (HTTPS, backups, monitoring): not started
+- [~] 15 incidents: simulated in tests, RCA doc written
+- [ ] Redis/BullMQ, visual workflow canvas, admin UI, ER diagram image, demo video (no ffmpeg), explanation PDF

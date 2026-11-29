@@ -1,0 +1,121 @@
+openapi: 3.0.3
+info:
+  title: AgentSphere API
+  version: 0.1.0
+  description: >-
+    Multi-tenant agent platform. Tenant routes require a Bearer JWT (or a scoped ask_ API key) and enforce
+    membership and RBAC on the server. Errors use {error:{code,message,request_id}}. Lists use limit/offset.
+servers: [{ url: "http://localhost:4000/api/v1" }]
+security: [{ bearer: [] }]
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  parameters:
+    tenantId: { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+    id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    sid: { name: sid, in: path, required: true, schema: { type: string, format: uuid } }
+    version: { name: version, in: path, required: true, schema: { type: integer } }
+    idem: { name: Idempotency-Key, in: header, schema: { type: string, maxLength: 100 }, description: Same key returns the original execution. }
+  responses:
+    Error:
+      description: Error envelope
+      content:
+        application/json:
+          schema: { type: object, properties: { error: { type: object, properties: { code: { type: string }, message: { type: string }, request_id: { type: string } } } } }
+paths:
+  /auth/register:
+    post:
+      security: []
+      summary: Register user
+      requestBody: { content: { application/json: { schema: { type: object, required: [email, password, displayName], properties: { email: { type: string }, password: { type: string, minLength: 10 }, displayName: { type: string } } } } } }
+      responses: { "201": { description: created }, "400": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /auth/login:
+    post: { security: [], summary: Login (access + refresh token), responses: { "200": { description: tokens }, "401": { $ref: "#/components/responses/Error" } } }
+  /auth/refresh:
+    post: { security: [], summary: Rotate refresh token (single use), responses: { "200": { description: tokens }, "401": { $ref: "#/components/responses/Error" } } }
+  /auth/logout:
+    post: { summary: Revoke all sessions, responses: { "204": { description: ok } } }
+  /me:
+    get: { summary: Current user and memberships, responses: { "200": { description: ok } } }
+  /tenants:
+    post: { summary: Create organization (caller becomes owner), responses: { "201": { description: created } } }
+  /tenants/{tenantId}/agents:
+    parameters: [{ $ref: "#/components/parameters/tenantId" }]
+    get: { summary: List agents, responses: { "200": { description: ok } } }
+    post: { summary: Create agent with tool allowlist and knowledge sources (agent:write), responses: { "201": { description: created }, "400": { $ref: "#/components/responses/Error" }, "403": { $ref: "#/components/responses/Error" } } }
+  /tenants/{tenantId}/agents/{id}:
+    parameters: [{ $ref: "#/components/parameters/tenantId" }, { $ref: "#/components/parameters/id" }]
+    get: { summary: Get agent, responses: { "200": { description: ok }, "404": { $ref: "#/components/responses/Error" } } }
+    put: { summary: Update agent, responses: { "200": { description: ok } } }
+  /tenants/{tenantId}/agents/{id}/prompts:
+    parameters: [{ $ref: "#/components/parameters/tenantId" }, { $ref: "#/components/parameters/id" }]
+    get: { summary: Prompt version history, responses: { "200": { description: ok } } }
+    post: { summary: Create immutable prompt version (optionally publish), responses: { "201": { description: created } } }
+  /tenants/{tenantId}/agents/{id}/prompts/{version}/publish:
+    post:
+      parameters: [{ $ref: "#/components/parameters/tenantId" }, { $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/version" }]
+      summary: Publish or roll back to a version
+      responses: { "200": { description: ok }, "404": { $ref: "#/components/responses/Error" } }
+  /tenants/{tenantId}/tools:
+    parameters: [{ $ref: "#/components/parameters/tenantId" }]
+    get: { summary: Tool registry, responses: { "200": { description: ok } } }
+    post: { summary: Register tool (JSON-schema subset), responses: { "201": { description: created }, "409": { $ref: "#/components/responses/Error" } } }
+  /tenants/{tenantId}/tools/{id}:
+    patch:
+      parameters: [{ $ref: "#/components/parameters/tenantId" }, { $ref: "#/components/parameters/id" }]
+      summary: Enable/disable or toggle approval requirement
+      responses: { "200": { description: ok } }
+  /tenants/{tenantId}/knowledge-sources:
+    parameters: [{ $ref: "#/components/parameters/tenantId" }]
+    get: { summary: List sources, responses: { "200": { description: ok } } }
+    post: { summary: Create source, responses: { "201": { description: created } } }
+  /tenants/{tenantId}/knowledge-sources/{sid}/documents:
+    parameters: [{ $ref: "#/components/parameters/tenantId" }, { $ref: "#/components/parameters/sid" }]
+    get: { summary: Documents and ingestion status, responses: { "200": { description: ok } } }
+    post:
+      summary: Upload multipart "file". txt/md always; pdf/docx when the document-service is configured. Ingestion is asynchronous.
+      responses: { "202": { description: accepted }, "409": { $ref: "#/components/responses/Error" }, "413": { $ref: "#/components/responses/Error" }, "415": { $ref: "#/components/responses/Error" } }
+  /tenants/{tenantId}/knowledge-sources/{sid}/search:
+    post:
+      parameters: [{ $ref: "#/components/parameters/tenantId" }, { $ref: "#/components/parameters/sid" }]
+      summary: Retrieval test (tenant-filtered)
+      responses: { "200": { description: ok } }
+  /tenants/{tenantId}/executions:
+    parameters: [{ $ref: "#/components/parameters/tenantId" }]
+    get: { summary: History (paginated, optional status filter), responses: { "200": { description: ok } } }
+    post:
+      parameters: [{ $ref: "#/components/parameters/idem" }]
+      summary: Run an agent. Send Accept text/event-stream to stream step events (SSE). Bounded by max steps, tokens, cost and time; 429 when the quota is exhausted.
+      responses: { "201": { description: execution with trace }, "429": { $ref: "#/components/responses/Error" } }
+  /tenants/{tenantId}/executions/{id}:
+    get:
+      parameters: [{ $ref: "#/components/parameters/tenantId" }, { $ref: "#/components/parameters/id" }]
+      summary: Execution and step trace
+      responses: { "200": { description: ok } }
+  /tenants/{tenantId}/executions/{id}/cancel:
+    post:
+      parameters: [{ $ref: "#/components/parameters/tenantId" }, { $ref: "#/components/parameters/id" }]
+      summary: Cancel
+      responses: { "200": { description: ok }, "409": { $ref: "#/components/responses/Error" } }
+  /tenants/{tenantId}/approvals:
+    get: { parameters: [{ $ref: "#/components/parameters/tenantId" }], summary: Approval requests, responses: { "200": { description: ok } } }
+  /tenants/{tenantId}/approvals/{id}/decision:
+    post:
+      parameters: [{ $ref: "#/components/parameters/tenantId" }, { $ref: "#/components/parameters/id" }]
+      summary: Approve or reject ({approve:boolean}); resumes the execution exactly once; 409 if already decided
+      responses: { "200": { description: execution }, "409": { $ref: "#/components/responses/Error" } }
+  /tenants/{tenantId}/usage:
+    get: { parameters: [{ $ref: "#/components/parameters/tenantId" }], summary: Month totals, daily series, subscription, responses: { "200": { description: ok } } }
+  /tenants/{tenantId}/subscription:
+    put: { parameters: [{ $ref: "#/components/parameters/tenantId" }], summary: Simulated plan change (no real billing), responses: { "200": { description: ok } } }
+  /tenants/{tenantId}/audit-logs:
+    get: { parameters: [{ $ref: "#/components/parameters/tenantId" }], summary: Append-only audit trail (audit:read), responses: { "200": { description: ok } } }
+  /tenants/{tenantId}/api-keys:
+    post: { parameters: [{ $ref: "#/components/parameters/tenantId" }], summary: Create scoped key (read/run scopes only); shown once and stored hashed, responses: { "201": { description: created } } }
+  /tenants/{tenantId}/secrets/{name}:
+    put:
+      parameters: [{ $ref: "#/components/parameters/tenantId" }, { name: name, in: path, required: true, schema: { type: string } }]
+      summary: Write-only encrypted secret (AES-256-GCM)
+      responses: { "204": { description: stored } }
+  /admin/tenants:
+    get: { summary: Platform admin only, responses: { "200": { description: ok }, "403": { $ref: "#/components/responses/Error" } } }

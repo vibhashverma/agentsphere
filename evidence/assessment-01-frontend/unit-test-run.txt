@@ -1,0 +1,2 @@
+ ✓ tests/ui.test.tsx (7 tests) 165ms
+      Tests  7 passed (7)
