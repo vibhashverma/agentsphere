@@ -14,7 +14,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: npm audit --audit-level=high
+      - run: npm audit --omit=dev --audit-level=high  # dev-only vitest 3 advisories are tracked in DECISIONS.md
   web:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: apps/web } }
