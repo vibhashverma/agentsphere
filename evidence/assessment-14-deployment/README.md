@@ -1,10 +1,10 @@
 # 14 AI SaaS deployment
 
-**Status:** NOT completed: no deployment, HTTPS, backups or monitoring
+**Status:** Deployed and verified (single Azure VM; backups on-VM only; basic monitoring)
 
-**Implementation:** n/a
+**Live URL:** https://agentsphere-pxnar.malaysiawest.cloudapp.azure.com
 
-## Evidence files (all real, generated on 2026-11-29)
-- none yet
+## Evidence files
+- live-verification.txt
 
-Synthetic data only. No secrets. Test evidence is captured console output; screenshots come from the running app.
+Notes: docs/deployment.md

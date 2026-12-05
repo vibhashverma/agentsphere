@@ -1,5 +1,8 @@
 # AgentSphere: Final Project Report (2026-11-29)
 
+> **Update 2026-12-06:** deployed to Azure at https://agentsphere-pxnar.malaysiawest.cloudapp.azure.com with HTTPS; smoke test and backup/restore check passed (evidence/assessment-14-deployment/). GitHub Actions has run successfully. This supersedes statements below that deployment, Docker or CI were never run. See docs/deployment.md for limitations.
+
+
 ## Overview
 Multi-tenant AI agent, knowledge and workflow platform (Project 09). Architecture: see ARCHITECTURE.md and `database/diagrams/`. Stack: Next.js + TypeScript + Tailwind + TanStack Query; Express + zod + pg; FastAPI (gateway, document service); PostgreSQL; Playwright, vitest, supertest, pytest.
 
@@ -16,12 +19,12 @@ Completed and verified | Implemented but not verified | Mocked | Partial | Not c
 | 06 | Model gateway | Implemented and tested; real provider unverified; no tool calls |
 | 07 | Orchestration | Completed and verified |
 | 08 | Provider integrations | Partial (mock only verified) |
-| 09 | Docker | Implemented, not verified |
+| 09 | Docker | Verified on the Azure VM (production compose; no Redis or separate vector service) |
 | 10 | Governance | Partial |
-| 11 | CI/CD and evals | Implemented, not executed |
+| 11 | CI/CD and evals | Partial: CI passes on GitHub; deploy job is a placeholder; no eval dataset |
 | 12 | Safety/reliability tests | Completed and verified |
 | 13 | API docs | Completed (hand-maintained) |
-| 14 | Deployment | Not completed |
+| 14 | Deployment | Completed and verified (single VM; backups on-VM only; basic monitoring) |
 | 15 | Incidents | Simulated (tests + RCA doc) |
 
 ## Test results (run 2026-11-29 on the dev machine)
@@ -38,7 +41,7 @@ See README.md. Demo logins (synthetic): owner@acme.test, builder@acme.test, oper
 - PDF: `reports/project-explanation/AgentSphere_Complete_Project_Explanation.pdf` (10 pages; condensed relative to the 56-topic outline) plus the Markdown source.
 - Evidence: `evidence/<assessment>/README.md` for all 15 assessments and the capstone.
 - OpenAPI and Postman: `docs/api/`.
-- GitHub URL: none (repository is local only, no remote).
+- GitHub URL: https://github.com/vibhashverma/agentsphere
 
 ## Mocks
 Model provider, embeddings, built-in tools, billing, vector search (Postgres arrays, not a vector DB), job queue (Postgres, not Redis).

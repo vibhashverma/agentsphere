@@ -1,6 +1,6 @@
 # 11 AI CI/CD and evaluations
 
-**Status:** Implemented, NOT executed (no GitHub remote); no dedicated eval dataset
+**Status:** CI passes on GitHub (https://github.com/vibhashverma/agentsphere/actions); deploy job is a placeholder; no dedicated eval dataset
 
 **Implementation:** .github/workflows/ci.yml
 

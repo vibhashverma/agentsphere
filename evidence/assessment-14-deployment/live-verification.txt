@@ -1,0 +1,20 @@
+Live deployment verification, 2026-12-06 (commit faa210d)
+URL: https://agentsphere-pxnar.malaysiawest.cloudapp.azure.com
+
+From outside:
+home page 200, TLS certificate verified; HTTP 308 redirect to HTTPS
+headers: Strict-Transport-Security, X-Content-Type-Options, X-Frame-Options DENY
+POST /auth/register -> 403 registration is disabled
+login with local demo password -> 401
+anonymous /me -> 401
+ports 22, 3000, 4000, 5432 closed
+
+On the VM (deploy/azure/verify-vm.sh):
+signed in: owner, auditor, admin
+ingestion: smoke.docx:ready, smoke.txt:ready
+allowed tool run: succeeded, 1 retrieval hit
+unauthorized tool: tool_not_allowed
+auditor create agent: 403
+owner reads other tenant: 403
+backup db-2026-12-05.dump (100067 bytes); restore check: tenants=2 users=5
+containers up (api, postgres, document-service healthy); memory 1253/3906 MB
