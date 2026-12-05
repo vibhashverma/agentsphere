@@ -104,6 +104,7 @@ export function createApp(opts: { client?: ModelClient } = {}) {
 
   v1.post('/tenants', wrap(async (req, res) => {
     const uid = await authUser(req);
+    if ((await pool.query('SELECT is_demo FROM users WHERE id=$1', [uid])).rows[0].is_demo) throw forbidden('the public demo account cannot create organizations');
     const b = z.object({ name: z.string().min(2).max(120), slug: z.string().regex(/^[a-z0-9-]{2,60}$/) }).parse(req.body);
     const t = await tx(async (c) => {
       let t; try { t = (await c.query('INSERT INTO tenants (name, slug) VALUES ($1,$2) RETURNING *', [b.name, b.slug])).rows[0]; }

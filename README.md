@@ -1,5 +1,20 @@
 # AgentSphere (Project 09)
 
+## Live demo
+**https://agentsphere-pxnar.malaysiawest.cloudapp.azure.com**
+
+| Email | Password |
+|---|---|
+| `demo@agentsphere.test` | `AgentSphere-Demo-2026` |
+
+This is a deliberately public, limited account (operator role in a separate demo organization): you can run agents, approve or reject tool actions and view traces and usage. It cannot edit agents or create organizations. The AI model, embeddings and tools are **mocks**, nothing is really sent, and other visitors can see what you type, so do not enter personal data.
+
+Try on the **Run** tab with "Demo assistant":
+- `What is the refund policy?`
+- `hello [[tool:echo {"text":"hi"}]]` (allowed tool)
+- `mail [[tool:send_email {"to":"a@b.test","body":"hi"}]]` (waits in **Approvals**)
+- `x [[tool:lookup_order {"order_id":"1"}]]` (blocked: not on the allowlist)
+
 Multi-tenant AI agent, knowledge and workflow platform. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for what is verified vs mocked, [ARCHITECTURE.md](ARCHITECTURE.md), [DECISIONS.md](DECISIONS.md), [docs/api/openapi.yaml](docs/api/openapi.yaml).
 
 ## Services

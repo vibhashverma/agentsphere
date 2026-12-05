@@ -48,6 +48,11 @@ describe('auth', () => {
     const r = await api().post('/api/v1/auth/login').send({ email: u.email, password: 'correct-horse-battery' }).expect(429);
     expect(r.body.error.code).toBe('too_many_attempts');
   });
+  it('public demo accounts cannot create organizations', async () => {
+    const u = await user('pubdemo');
+    await pool.query('UPDATE users SET is_demo=true WHERE email=$1', [u.email]);
+    await api().post('/api/v1/tenants').set(u.h).send({ name: 'nope', slug: 'nope-demo' }).expect(403);
+  });
   it('validates input with safe errors', async () => {
     const r = await api().post('/api/v1/auth/register').send({ email: 'nope', password: 'short', displayName: '' }).expect(400);
     expect(r.body.error.code).toBe('invalid_request'); expect(r.body.error.request_id).toBeTruthy(); expect(JSON.stringify(r.body)).not.toMatch(/stack|at /);

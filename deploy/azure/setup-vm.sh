@@ -29,6 +29,7 @@ $C build -q
 $C up -d --wait --wait-timeout 600
 SEED=$(grep '^SEED_PASSWORD=' .env | cut -d= -f2)
 $C exec -T -e SEED_PASSWORD="$SEED" api npx tsx scripts/seed.ts
+$C exec -T api npx tsx scripts/seed-demo.ts
 install -m 755 backup.sh /etc/cron.daily/agentsphere-backup
 ./backup.sh
 $C ps --format 'table {{.Service}}\t{{.Status}}'
