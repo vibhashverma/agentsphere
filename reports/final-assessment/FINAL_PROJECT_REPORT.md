@@ -28,13 +28,13 @@ Completed and verified | Implemented but not verified | Mocked | Partial | Not c
 | 15 | Incidents | Simulated (tests + RCA doc) |
 
 ## Test results (run 2026-11-29 on the dev machine)
-API 32/32, web unit 7/7, Playwright E2E 6/6, ai-gateway 8/8, document-service 12/12 (includes a chunking benchmark: 600 KB in about 1.5 ms). Captured in `evidence/`. No coverage percentage measured. No CI run exists.
+API 32/32, web unit 7/7, Playwright E2E 6/6, ai-gateway 8/8, document-service 12/12 (includes a chunking benchmark: 600 KB in about 1.5 ms). Captured in `evidence/`. No coverage percentage measured. The API suite is 33/33 as of 2026-12-06; GitHub Actions has since passed.
 
 ## Security verification
-Verified by tests: tenant isolation (three layers), RBAC matrix, scoped hashed API keys, AES-GCM secrets (tamper test), refresh rotation and logout revocation, tool allowlist, argument schema validation, injection in retrieved text, approval gate and double-approval race, step/token/cost/quota limits, malformed output, provider outage fallback, secret redaction, append-only audit. Not verified: HTTPS, dependency scanning in CI, penetration testing.
+Verified by tests: tenant isolation (three layers), RBAC matrix, scoped hashed API keys, AES-GCM secrets (tamper test), refresh rotation and logout revocation, tool allowlist, argument schema validation, injection in retrieved text, approval gate and double-approval race, step/token/cost/quota limits, malformed output, provider outage fallback, secret redaction, append-only audit. HTTPS verified on the Azure deployment; CI runs npm audit on production dependencies. Not verified: penetration testing.
 
 ## Run it
-See README.md. Demo logins (synthetic): owner@acme.test, builder@acme.test, operator@acme.test, auditor@acme.test, admin@platform.test; password `demo-password-123`. URLs when running: UI http://localhost:3100, API http://localhost:4000, gateway :8001, document service :8002.
+Live URL and how to read the generated live password: docs/deployment.md. Local run: see README.md. Local demo logins (synthetic): owner@acme.test, builder@acme.test, operator@acme.test, auditor@acme.test, admin@platform.test; password `demo-password-123`. URLs when running: UI http://localhost:3100, API http://localhost:4000, gateway :8001, document service :8002.
 
 ## Deliverables
 - Video: `videos/final-demo/AgentSphere_Project_Demo.webm` (real recording, about 1.5 minutes, WebM not MP4; shorter than the suggested 8 to 15 minutes).
@@ -47,4 +47,4 @@ See README.md. Demo logins (synthetic): owner@acme.test, builder@acme.test, oper
 Model provider, embeddings, built-in tools, billing, vector search (Postgres arrays, not a vector DB), job queue (Postgres, not Redis).
 
 ## Limitations and remaining blockers
-Docker and CI never executed; no deployment/HTTPS/backups/monitoring; real provider unverified (needs an API key); no visual workflow canvas; UI lacks streaming display and member management; Redis/BullMQ absent; branch protection not configured; evaluator-introduced failure drill not yet performed.
+Backups stay on the same VM; monitoring is basic (health checks, no alerting); CI does not deploy; real provider unverified (needs an API key); no visual workflow canvas; UI lacks streaming display and member management; Redis/BullMQ absent; branch protection not configured; evaluator-introduced failure drill not yet performed.
