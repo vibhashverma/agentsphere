@@ -2,7 +2,9 @@
 import bcrypt from 'bcryptjs';
 import { pool } from '../src/db.js';
 
-const hash = await bcrypt.hash('demo-password-123', 10);
+const password = process.env.SEED_PASSWORD ?? (process.env.NODE_ENV === 'production' ? '' : 'demo-password-123');
+if (password.length < 12) throw new Error('SEED_PASSWORD (12+ characters) is required in production');
+const hash = await bcrypt.hash(password, 10);
 const users = [
   ['owner@acme.test', 'Olivia Owner', 'owner'], ['builder@acme.test', 'Ben Builder', 'builder'],
   ['operator@acme.test', 'Omar Operator', 'operator'], ['auditor@acme.test', 'Ava Auditor', 'auditor'],
@@ -17,5 +19,5 @@ for (const [n, d, s, a] of [
   ['lookup_order', 'Look up a (synthetic) order', { type: 'object', properties: { order_id: { type: 'string', maxLength: 40 } }, required: ['order_id'] }, false],
   ['send_email', 'Send an email (MOCK, no real delivery)', { type: 'object', properties: { to: { type: 'string', maxLength: 200 }, body: { type: 'string', maxLength: 2000 } }, required: ['to', 'body'] }, true],
 ] as const) await pool.query(`INSERT INTO tools (tenant_id,name,description,kind,input_schema,requires_approval) VALUES ($1,$2,$3,'builtin',$4,$5) ON CONFLICT DO NOTHING`, [t, n, d, JSON.stringify(s), a]);
-console.log('seeded tenant acme-demo; users *@acme.test / admin@platform.test, password: demo-password-123');
+console.log('seeded tenant acme-demo; users *@acme.test / admin@platform.test (password: SEED_PASSWORD, or the documented local default)');
 await pool.end();

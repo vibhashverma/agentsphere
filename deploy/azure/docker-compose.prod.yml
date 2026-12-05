@@ -1,0 +1,66 @@
+# Single-VM production stack. Only Caddy publishes ports; the database and services stay on the internal network.
+x-api-env: &api-env
+  NODE_ENV: production
+  DATABASE_URL: "postgres://agent:${POSTGRES_PASSWORD}@postgres:5432/agentsphere"
+  JWT_SECRET: "${JWT_SECRET:?}"
+  SECRET_ENC_KEY: "${SECRET_ENC_KEY:?}"
+  DOCSERVICE_URL: http://document-service:8000
+  ALLOW_REGISTRATION: "false"
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { SITE_DOMAIN: "${SITE_DOMAIN:?}" }
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy_data:/data, caddy_config:/config]
+    depends_on: [web]
+    logging: *logging
+    deploy: { resources: { limits: { memory: 128m } } }
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment: { POSTGRES_USER: agent, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?}", POSTGRES_DB: agentsphere }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U agent -d agentsphere"], interval: 5s, retries: 20 }
+    logging: *logging
+    deploy: { resources: { limits: { memory: 512m } } }
+  ai-gateway:
+    build: { context: ../../apps/ai-gateway, dockerfile: ../../docker/Dockerfile.python }
+    restart: unless-stopped
+    logging: *logging
+    deploy: { resources: { limits: { memory: 256m } } }
+  document-service:
+    build: { context: ../../apps/document-service, dockerfile: ../../docker/Dockerfile.python }
+    restart: unless-stopped
+    healthcheck: { test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"], interval: 15s, retries: 5 }
+    logging: *logging
+    deploy: { resources: { limits: { memory: 256m } } }
+  api:
+    build: { context: ../.., dockerfile: docker/Dockerfile.api }
+    image: agentsphere-api
+    restart: unless-stopped
+    environment: *api-env
+    depends_on: { postgres: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:4000/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"], interval: 10s, retries: 30 }
+    logging: *logging
+    deploy: { resources: { limits: { memory: 512m } } }
+  worker:
+    image: agentsphere-api
+    restart: unless-stopped
+    command: ["npx", "tsx", "src/worker.ts"]
+    environment: *api-env
+    depends_on: { api: { condition: service_healthy } }
+    logging: *logging
+    deploy: { resources: { limits: { memory: 384m } } }
+  web:
+    build: { context: ../../apps/web, dockerfile: ../../docker/Dockerfile.web }
+    restart: unless-stopped
+    depends_on: { api: { condition: service_healthy } }
+    logging: *logging
+    deploy: { resources: { limits: { memory: 512m } } }
+volumes: { pgdata: {}, caddy_data: {}, caddy_config: {} }

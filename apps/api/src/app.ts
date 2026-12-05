@@ -49,7 +49,9 @@ export function createApp(opts: { client?: ModelClient } = {}) {
   // ---- auth
   const sign = (u: { id: string; token_version: number }) => jwt.sign({ sub: u.id, tv: u.token_version }, config.jwtSecret, { expiresIn: '15m' });
   const issueRefresh = async (userId: string) => { const t = randomToken(); await pool.query('INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1,$2, now() + interval \'7 days\')', [userId, sha256(t)]); return t; };
+  const failures = new Map<string, { n: number; until: number }>(); // per-account login throttle (single API instance)
   v1.post('/auth/register', wrap(async (req, res) => {
+    if (!config.allowRegistration) throw forbidden('registration is disabled');
     const b = z.object({ email: z.string().email().max(200), password: z.string().min(10).max(200), displayName: z.string().min(1).max(100) }).parse(req.body);
     try {
       const u = (await pool.query('INSERT INTO users (email, password_hash, display_name) VALUES (lower($1),$2,$3) RETURNING id', [b.email, await bcrypt.hash(b.password, 10), b.displayName])).rows[0];
@@ -58,8 +60,15 @@ export function createApp(opts: { client?: ModelClient } = {}) {
   }));
   v1.post('/auth/login', wrap(async (req, res) => {
     const b = z.object({ email: z.string().email(), password: z.string().min(1) }).parse(req.body);
+    const who = b.email.toLowerCase(); const f = failures.get(who);
+    if (f && f.until > Date.now() && f.n >= 10) throw new HttpError(429, 'too_many_attempts', 'too many failed sign-ins; try again later');
     const u = (await pool.query('SELECT * FROM users WHERE email=lower($1)', [b.email])).rows[0];
-    if (!u || !(await bcrypt.compare(b.password, u.password_hash))) throw new HttpError(401, 'unauthorized', 'invalid credentials');
+    if (!u || !(await bcrypt.compare(b.password, u.password_hash))) {
+      if (failures.size > 10000) failures.clear();
+      failures.set(who, { n: f && f.until > Date.now() ? f.n + 1 : 1, until: Date.now() + 15 * 60_000 });
+      throw new HttpError(401, 'unauthorized', 'invalid credentials');
+    }
+    failures.delete(who);
     res.json({ accessToken: sign(u), refreshToken: await issueRefresh(u.id) });
   }));
   v1.post('/auth/refresh', wrap(async (req, res) => {

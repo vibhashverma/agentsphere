@@ -42,6 +42,12 @@ describe('auth', () => {
     await api().get('/api/v1/me').set(u.h).expect(401); // access token revoked
     await api().post('/api/v1/auth/refresh').send({ refreshToken: r1.body.refreshToken }).expect(401);
   });
+  it('throttles repeated failed sign-ins for an account', async () => {
+    const u = await user('brute');
+    for (let i = 0; i < 10; i++) await api().post('/api/v1/auth/login').send({ email: u.email, password: 'wrong-password' }).expect(401);
+    const r = await api().post('/api/v1/auth/login').send({ email: u.email, password: 'correct-horse-battery' }).expect(429);
+    expect(r.body.error.code).toBe('too_many_attempts');
+  });
   it('validates input with safe errors', async () => {
     const r = await api().post('/api/v1/auth/register').send({ email: 'nope', password: 'short', displayName: '' }).expect(400);
     expect(r.body.error.code).toBe('invalid_request'); expect(r.body.error.request_id).toBeTruthy(); expect(JSON.stringify(r.body)).not.toMatch(/stack|at /);
