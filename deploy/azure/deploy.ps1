@@ -6,7 +6,7 @@ param(
   [string]$DnsLabel = "agentsphere-$(-join ((97..122) | Get-Random -Count 5 | ForEach-Object {[char]$_}))",
   [string]$Repo = "https://github.com/vibhashverma/agentsphere.git"
 )
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue"  # az writes warnings to stderr; failures are detected by exit code
 $az = "C:\Program Files\Microsoft SDKs\Azure\CLI2\wbin\az.cmd"
 function Invoke-Az { & $az @args; if ($LASTEXITCODE -ne 0) { throw "az $($args[0..2] -join ' ') failed" } }
 
